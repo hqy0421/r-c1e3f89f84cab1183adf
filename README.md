@@ -19,6 +19,43 @@ python -B -m stagevocab.web --db stagevocab.sqlite3 --port 8765
 3. 在记录下选择「生成并打开练习」。先点「主动作」，再点播放器的「播放」回看片段。选「开翼」可看动作对照，改选「留籽」可验证判题。
 4. 返回教师工作台，可以按错例筛选并回看片段。所有历史确认按记录 ID 区分，同一条确认再次生成练习会返回已有练习。
 
+## 同形组纠偏
+
+两个常被互相误认的合成词（例如同属「展腕」家族的「留籽」`seed` 与「开翼」`wing`）可以用**一条错例**和**一条判对参考**建立受治理的纠偏规则。纠偏是基线关节距离适配器之上的非破坏叠加层：原规则排序与历史确认证据始终保留，关闭纠偏即恢复原判断。
+
+内置教学片（见词库试片下拉框）：
+
+- `trap-seed`「低腕误判片（纠偏错例）」：右腕横向展开与运动长度接近开翼，基线首选为「开翼」；但主动作阶段（19 帧样本的第 7–12 帧）右腕图像 Y 沿用留籽低腕位，主动作·右腕高度读数约 `-0.8583`。载入后在教师确认中选「留籽」，即得到结果为「错例」、原首选为「开翼」的出处。
+- `opening`「展腕短片」：基线首选与教师确认都是「开翼」，同一区别读数约 `-0.3417`，作为判对参考；两条锚点间隔约 `0.517`，中点阈值约 `-0.6`。
+- `seed-direct`「留籽动作片（低腕正例）」：纯留籽运动变体，启用「主动作 · 右腕高度」纠偏后载入，候选框使用调整后排序并显示「纠偏调整」标记、实际读数与两条出处；而把 `trap-seed` 再次载入时，会看到建议从原首选「开翼」翻转为「留籽」。
+
+在「同形组纠偏」面板中的完整流程：
+
+1. 先按上面的试片流程确认一条错例和一条判对参考。面板按词库中同家族且成对的词列出同形组（当前为 `seed-wing` 展腕组、`gather-shelter` 合拢组），并分别列出可作错例出处（结果「错例」且原首选属于该组）与判对参考（结果「一致」）的确认。
+2. 在组卡片中选定两条确认，点「分析动作区别」。系统对 3 个阶段 × 7 个关节指标逐一计算两条出处的**实际肩宽归一读数**、中点阈值与间隔；间隔至少 `SUPPORT_GAP = 0.05` 的区别才标记「支持」，其余选项禁用并显示实际间隔。
+3. 选择一个受支持的区别后「启用纠偏」。治理闸门同时要求：两条记录是不同确认；错例记录结果为「错例」、参考记录结果为「一致」；两个被确认的词属于同一家族且互不相同（同一同形组）；错例的原首选词恰好是判对参考确认的词；所选区别在两条读数间确实分开。任一条件不满足都会返回具体中文原因（含两条读数与间隔），且不写入任何规则。同一组重复启用会按新出处/区别覆盖旧规则。
+4. 此后载入新片：仅当所选阶段指标越过两条锚点的中点阈值（命中该区别）时，才把区别指示的词提升到候选首位；调整后的排序逐行保留 `original_rank` 与 `corrected` 标记，原始 `ranking` 不动。候选面板下方的命中卡片给出本片该指标的实际读数、阈值、所在侧、全部 7 项阶段读数（`dl.joint-readings`），以及两个出处按钮（显示角色、确认编号与词义，点击回放对应确认片）。未越阈时显示「未命中」说明并按原规则排序。
+5. 点「关闭纠偏」后，所有新片的 `correction` 为 `null`、候选完全按基线规则；规则行仍保留（可「重新启用纠偏」或按编号切换）。启用期间的每条教师确认都会把当时生效的区别、阈值、本片读数、两条出处与调整后排序作为快照存入复核记录的 `correction` 字段；即使之后关闭或改配规则，复核记录中仍显示「当时纠偏区别：阶段 · 指标（阈值；出处 错例 #x / 参考 #y）」及当时是否命中。
+
+### 纠偏 HTTP 接口
+
+均为 `/api` 下的 JSON 端点，错误沿用全局映射（编号不存在 404，参数/闸门拒绝 400）：
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `GET /api/corrections` | `{groups, policies}`：同形组视图（组内全部确认、错例/参考候选、当前规则）与全部规则 |
+| `GET /api/corrections/groups` | 仅 `{groups}` |
+| `POST /api/corrections/preview` | 入参 `{miss_review_id, reference_review_id}`（亦接受 `miss_id`/`reference_id` 等别名）；过闸后返回组、两个带实际读数的出处视图、21 行区别与 `supported` 列表 |
+| `POST /api/corrections/enable` | 入参 `{miss_review_id, reference_review_id, phase, metric}`，或嵌套 `distinction: {phase, metric}`；通过闸门后 UPSERT 该组规则并返回规则记录 |
+| `POST /api/corrections` | 同上的别名 |
+| `POST /api/corrections/disable` | `{group_id}` 关闭规则（保留数据） |
+| `POST /api/corrections/set-enabled` | `{group_id 或 id, enabled: true/false}` |
+| `POST /api/corrections/<id>/enable`、`POST /api/corrections/<id>/disable` | 按规则数字编号切换的 REST 风格别名（请求体可为 `{}`） |
+
+`GET /api/clips/<id>` 的响应在原 `ranking` 之外新增 `correction` 块：无启用规则时为 `null`；否则含 `hit`、`side`（`miss`/`reference`/`cutoff`）、`policy`（区别与来源摘要）、`reading`（本片实际值、阈值、两条锚点值、七项读数、帧区间）、`sources`（两条完整出处视图）、`promoted` 与 `adjusted_ranking`。
+
+注意：基线自带的 `overlap`「腕位误判短片」（确认留籽）与 `opening`（展腕短片）运动骨架同源、所选读数几乎相同（间隔 `0.0000`），这对锚点会被闸门正确拒绝——这正是「不能凭空指定区别」的治理保证；可演示的教学对是读数确实分开的 `trap-seed` + `opening`。
+
 ## 输入和证据
 
 `frames` 是 9–900 项数组。每项是 `{"at": 0, "joints": {...}}`，`at` 是 0–60000 范围内严格递增的毫秒整数。关节带两个有限图像坐标 `[x, y]`，画面右方为 +x，下方为 +y。需要 `left_shoulder`、`right_shoulder`、`left_elbow`、`right_elbow`、`left_wrist`、`right_wrist`、`hip`。导出一份内置样本可用于验证导入。
@@ -37,7 +74,17 @@ python -B -c 'from stagevocab.library import synthetic; print(synthetic("seed").
 python -B -m unittest discover -s tests -v
 ```
 
-测试覆盖规范化身份、无效骨架、分段、特征排序和真实 HTTP 流程。端到端用例导入试片、确认错例、生成练习、完成两次提交，并从 SQLite 检查作答记录。
+测试覆盖规范化身份、无效骨架、分段、特征排序和真实 HTTP 流程。端到端用例导入试片、确认错例、生成练习、完成两次提交，并从 SQLite 检查作答记录。`tests/test_correction.py` 另以 10 个 HTTP 级用例覆盖纠偏闭环：同形组发现与出处候选、21 行实际读数预览、角色/同组/跨家族/未知指标/间隔不足等闸门拒绝且不落库、命中后的调整排序与七项读数和两条出处、关闭后恢复原规则、重新启用与按编号切换、确认快照在关闭后仍可从 `/api/reviews` 读回，以及规则跨 `Studio` 实例持久化。
+
+浏览器 CDP 检查（需要本机 Chromium；可用 `CHROMIUM_BIN` 指定可执行文件或包装脚本）：
+
+```bash
+node --check checks/correction-browser.mjs
+CHROMIUM_BIN=/path/to/chromium node checks/correction-browser.mjs
+CHROMIUM_BIN=/path/to/chromium node checks/browser.mjs
+```
+
+`checks/correction-browser.mjs` 驱动真实页面与 Chromium 走完 `trap-seed` 错例确认 → `opening` 判对参考 → 分析读数并启用「主动作 · 右腕高度」→ `seed-direct` 命中显示实际读数与两条出处 → 确认片保存区别快照 → 关闭后 `trap-seed` 恢复原首选「开翼」→ 重新启用后翻转为「留籽」→ 出处按钮回放参考片，并断言页面无未捕获异常。`checks/browser.mjs` 是既有课堂/练习全流程检查，两者均通过。
 
 ## 课堂准备
 

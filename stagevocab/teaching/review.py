@@ -3,9 +3,12 @@
 import json
 
 class ReviewDesk:
-    def __init__(self, library, suggestions):
+    def __init__(self, library, suggestions, corrections=None):
         self.library = library
         self.suggestions = suggestions
+        # Optional CorrectionDesk: when a correction rule is enabled the
+        # confirmation stores the distinction that was in force at that moment.
+        self.corrections = corrections
 
     def confirm(self, clip_id, word_id, rationale):
         vocab = self.library.vocabulary()
@@ -15,7 +18,11 @@ class ReviewDesk:
             raise ValueError("确认说明最多 400 字")
         clip = self.library.get(clip_id)
         ranked = self.suggestions.for_clip(clip)
-        evidence = {"adapter": self.suggestions.adapter_name, "rows": ranked}
+        correction = None
+        if self.corrections is not None:
+            correction = self.corrections.snapshot(clip, ranked)
+        evidence = {"adapter": self.suggestions.adapter_name, "rows": ranked,
+                    "correction": correction}
         with self.library.write() as db:
             cursor = db.execute(
                 "INSERT INTO reviews (clip_id, word_id, rationale, suggestions) VALUES (?, ?, ?, ?)",
@@ -49,6 +56,7 @@ class ReviewDesk:
         word = self.library.vocabulary()[data.pop("word_id")]
         data.update(
             word=word.record(), proposed=head, ranking=ranked, adapter=snapshot["adapter"],
+            correction=snapshot.get("correction"),
             outcome="无建议" if head is None else "一致" if head["id"] == word.id else "错例",
         )
         return data

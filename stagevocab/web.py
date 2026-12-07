@@ -10,6 +10,7 @@ from .library import DEMOS, Library
 from .motion import parse_clip, phases
 from .practice import PracticeRoom
 from .review import ReviewDesk
+from .correction import CorrectionDesk
 from .suggest import Suggestions
 from stagevocab.teaching.desk import Document, TeachingDesk
 from stagevocab.teaching.lessons import StaleOutline
@@ -31,13 +32,17 @@ class Studio:
         self.library = Library(path)
         self.suggestions = Suggestions(self.library)
         self.reviews = ReviewDesk(self.library, self.suggestions)
+        self.corrections = CorrectionDesk(self.library, self.reviews, self.suggestions)
+        self.reviews.corrections = self.corrections
         self.practice = PracticeRoom(self.library, self.reviews, self.suggestions)
         self.teaching = TeachingDesk(self.library)
 
     def inspect(self, clip):
+        ranking = self.suggestions.for_clip(clip)
         return {"clip": clip.record(), "id": clip.identity,
                 "phases": [part.record() for part in phases(clip)],
-                "ranking": self.suggestions.for_clip(clip)}
+                "ranking": ranking,
+                "correction": self.corrections.apply(clip, ranking)}
 
     def route(self, method, path, query, data):
         if path.startswith("/api/classroom/"):
@@ -51,6 +56,10 @@ class Studio:
             if path == "/api/reviews":
                 return self.reviews.list(query.get("clip", [None])[0],
                                          misses_only=query.get("misses") == ["1"])
+            if path == "/api/corrections":
+                return self.corrections.overview()
+            if path == "/api/corrections/groups":
+                return {"groups": self.corrections.groups()}
             if path == "/api/exercises":
                 return self.practice.list()
             if len(bits) == 3 and bits[0] == "api":
@@ -74,6 +83,19 @@ class Studio:
                 if not isinstance(clip_id, str):
                     raise ValueError("需要源片标识")
                 return self.reviews.confirm(clip_id, data.get("word_id"), data.get("rationale", ""))
+            if path == "/api/corrections/preview":
+                return self.corrections.preview(data)
+            if path in ("/api/corrections/enable", "/api/corrections"):
+                return {"policy": self.corrections.enable(data)}
+            if path == "/api/corrections/disable":
+                return {"policy": self.corrections.disable(data)}
+            if path == "/api/corrections/set-enabled":
+                if type(data.get("enabled")) is not bool:
+                    raise ValueError("需要 enabled 布尔值")
+                return {"policy": self.corrections.set_enabled_payload(data, data["enabled"])}
+            if len(bits) == 4 and bits[:2] == ["api", "corrections"] and bits[3] in ("enable", "disable"):
+                return {"policy": self.corrections.set_enabled_payload(
+                    {"id": bits[2]}, bits[3] == "enable")}
             if path == "/api/exercises":
                 return self.practice.create(positive_int(data.get("review_id")))
             if len(bits) == 4 and bits[:2] == ["api", "exercises"] and bits[3] == "answer":

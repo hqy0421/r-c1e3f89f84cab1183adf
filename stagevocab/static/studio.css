@@ -84,6 +84,80 @@ output { font: .75rem ui-monospace, monospace; min-width: 8ch; }
 #status { color: var(--teal); min-height: 1.5rem; }
 #status.error { color: #a12b16; }
 #feedback { margin-top: .9rem; }
+.correction-panel .correction-intro { max-width: 96ch; margin-bottom: .4rem; }
+.correction-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: .9rem 1rem;
+  margin-top: .8rem;
+  background: #fbfdfb;
+}
+.correction-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  flex-wrap: wrap;
+  margin-bottom: .35rem;
+}
+.badge {
+  font-size: .8rem;
+  font-weight: 700;
+  padding: .18rem .65rem;
+  border-radius: 999px;
+  border: 1px solid;
+  white-space: nowrap;
+}
+.badge-on { background: var(--accent); color: #143d36; border-color: #5fbf9c; }
+.badge-off { background: #f3e9d8; color: #7a4d12; border-color: #d8b98a; }
+.badge-none { background: #eef2f0; color: var(--muted); border-color: var(--line); }
+.correction-setup {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: .6rem;
+  align-items: end;
+  margin-top: .7rem;
+}
+.correction-setup label { font-size: .84rem; }
+.corr-msg { grid-column: 1 / -1; font-size: .84rem; color: var(--muted); min-height: 1.2em; }
+.corr-msg.error { color: #a12b16; }
+.corr-policy {
+  margin-top: .7rem;
+  padding: .7rem .85rem;
+  border: 1px dashed #2f8f76;
+  border-radius: 8px;
+  background: #f0faf5;
+  display: grid;
+  gap: .5rem;
+}
+.source-links { display: flex; gap: .45rem; flex-wrap: wrap; }
+.source-links button { font-size: .82rem; padding: .4rem .6rem; text-align: left; }
+.corr-actions { display: flex; gap: .5rem; }
+.corr-toggle-off { background: #f3e9d8; border-color: #d8b98a; color: #7a4d12; }
+#correction-hit { margin-top: .8rem; }
+.corr-hit {
+  border: 1px solid #2f8f76;
+  background: #eafaf3;
+  border-radius: 10px;
+  padding: .8rem .9rem;
+  display: grid;
+  gap: .45rem;
+}
+.corr-hit h3 { color: var(--teal); }
+.corr-miss-zone {
+  border: 1px solid var(--line);
+  background: #f6f8f6;
+  border-radius: 10px;
+  padding: .7rem .9rem;
+}
+.joint-readings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: .25rem .9rem;
+  margin: 0;
+}
+.joint-readings dt { font-size: .78rem; color: var(--muted); }
+.joint-readings dd { margin: 0; font-family: ui-monospace, monospace; font-size: .85rem; font-weight: 700; }
 @media (max-width: 700px) {
   .workbench { grid-template-columns: 1fr; gap: 0; }
   .controls output { min-width: auto; }

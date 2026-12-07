@@ -40,13 +40,6 @@ KEYS = {
     "marker": ((40, 55, 60, 54), (37, 50, 60, 54), (31, 29, 60, 55), (37, 44, 60, 55)),
 }
 
-DEMOS = {
-    "opening": ("展腕短片", "适合比较主动作腕位。", "wing", 1.04, 0),
-    "overlap": ("腕位误判短片", "情境是把种子留给下次排练。先查看模型首选，再由教师确认。", "wing", .95, 3),
-    "closing": ("合拢短片", "观察两腕靠拢后的左腕。", "shelter", 1.12, -2),
-    "single": ("单腕短片", "注意静止一侧。", "marker", 1.08, 1),
-}
-
 
 def synthetic(word, scale=1.0, offset=0):
     keys = KEYS[word]
@@ -65,6 +58,46 @@ def synthetic(word, scale=1.0, offset=0):
             key: (round(x * scale + offset, 5), round(y * scale, 5))
             for key, (x, y) in joints.items()
         }})
+    return parse_clip({"frames": frames})
+
+
+DEMOS = {
+    "opening": ("展腕短片", "适合比较主动作腕位。", lambda: synthetic("wing", 1.04, 0)),
+    "overlap": ("腕位误判短片", "情境是把种子留给下次排练。先查看模型首选，再由教师确认。", lambda: synthetic("wing", .95, 3)),
+    "closing": ("合拢短片", "观察两腕靠拢后的左腕。", lambda: synthetic("shelter", 1.12, -2)),
+    "single": ("单腕短片", "注意静止一侧。", lambda: synthetic("marker", 1.08, 1)),
+    "trap-seed": ("低腕误判片（纠偏错例）",
+                  "右腕横向展开与运动长度接近开翼，原规则首选开翼；但主动作右腕保持留籽的低腕位。"
+                  "教师确认留籽后，可作为同形组纠偏的错例出处。",
+                  lambda: trap_seed()),
+    "seed-direct": ("留籽动作片（低腕正例）",
+                    "主动作右腕保持低位、小幅向外。启用「主动作·右腕高度」纠偏后载入，"
+                    "应按区别把建议调整为留籽，并给出实际读数与两条出处。",
+                    lambda: synthetic("seed", 1.06, 1)),
+}
+
+
+def trap_seed():
+    """A teaching miss that the aggregate adapter ranks as ``wing``.
+
+    The right-wrist X path (horizontal travel, path length, spread) follows the
+    wing keyframes, but during the 主动作 phase (frames 6–11 of the 19-frame
+    sample) the right-wrist Y follows the seed keyframes, so the selected
+    ``right_height`` distinction stays on the seed side while the weighted
+    full-feature ranking still prefers 开翼.
+    """
+    wing_frames = synthetic("wing").record()["frames"]
+    seed_frames = synthetic("seed").record()["frames"]
+    frames = []
+    for index, (wing_frame, seed_frame) in enumerate(zip(wing_frames, seed_frames)):
+        joints = dict(wing_frame["joints"])
+        wing_wrist = wing_frame["joints"]["right_wrist"]
+        seed_wrist = seed_frame["joints"]["right_wrist"]
+        if 6 <= index < 12:
+            # Keep wing's horizontal path (the aggregate still reads 开翼) but
+            # use seed's low image-Y during the stroke phase (the distinction).
+            joints["right_wrist"] = [wing_wrist[0], seed_wrist[1]]
+        frames.append({"at": wing_frame["at"], "joints": joints})
     return parse_clip({"frames": frames})
 
 
@@ -126,6 +159,6 @@ class Library:
     def sample(self, name):
         if name not in DEMOS:
             raise KeyError("找不到试片")
-        title, note, word, scale, offset = DEMOS[name]
-        clip = synthetic(word, scale, offset)
+        title, note, build = DEMOS[name]
+        clip = build()
         return {"id": self.put(clip), "title": title, "note": note}
